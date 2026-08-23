@@ -1,0 +1,18 @@
+<!DOCTYPE html><html><head><meta charset="UTF-8"><style>
+html,body{margin:0;overflow:hidden;background:#202838}#app{position:fixed;inset:0}
+#msg{position:fixed;bottom:20%;left:50%;transform:translateX(-50%);color:#fff;font:bold 18px sans-serif;opacity:0}
+#interact{position:fixed;bottom:27%;left:50%;transform:translateX(-50%);color:#f5cd2f;font:bold 16px sans-serif;opacity:0}
+</style></head>
+<body><div id="app"></div>
+<div id="hud"></div><div id="studs"><div class="n">0</div></div>
+<div id="objective"></div><div id="crosshair"></div>
+<div id="interact"></div><div id="msg"></div><div id="title"></div>
+<script type="module">
+import { initEngine } from './src/core/engine.js';
+import { spawnCharacters } from './src/characters/characters.js';
+const ctx = await initEngine(document.getElementById('app'), { autostart: true });
+spawnCharacters(ctx);
+ctx.start();
+ctx.player.teleport(-9.9, 0.2, 2.2, 12); ctx.player.pitch = -3;
+window.BRICK_CTX = ctx;
+</script></body></html>

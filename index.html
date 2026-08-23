@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BRICK FRONTIER — A LEGO-style Frontier Exploration</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin:0; padding:0; overflow:hidden; background:#1a0f08; height:100%;
+    font-family: 'Trebuchet MS', 'Segoe UI', sans-serif; }
+  #app { position:fixed; inset:0; }
+  #vignette { position:fixed; inset:0; z-index:5; pointer-events:none;
+    background:radial-gradient(ellipse at center, transparent 45%, rgba(16,8,3,.08) 72%, rgba(8,4,2,.32) 100%);
+    mix-blend-mode:multiply; }
+  canvas { display:block; }
+
+  /* ---------- Title overlay ---------- */
+  #title {
+    position:fixed; inset:0; z-index:20;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    background:
+      radial-gradient(1200px 600px at 50% 85%, rgba(255,140,50,.25), transparent 60%),
+      linear-gradient(180deg, rgba(10,14,30,.88), rgba(30,12,6,.92));
+    transition: opacity .6s ease; text-align:center;
+  }
+  #title.hidden { opacity:0; pointer-events:none; }
+  #title h1 {
+    margin:.1em 0 0; font-size: clamp(44px, 9vw, 96px); letter-spacing:.02em;
+    color:#F5CD2F; -webkit-text-stroke: 3px #7a4a00;
+    text-shadow: 0 6px 0 #B4831A, 0 12px 28px rgba(0,0,0,.55);
+    transform: perspective(600px) rotateX(8deg);
+  }
+  #title h2 { margin:0 0 24px; font-size: clamp(15px, 2.4vw, 22px); font-weight:bold;
+    letter-spacing:.42em; color:#FFE9B8; text-transform:uppercase; }
+  #title .card {
+    background:rgba(20,16,10,.72); border:2px solid rgba(255,205,63,.35); border-radius:14px;
+    padding:18px 34px; backdrop-filter: blur(6px);
+  }
+  #title .keys { display:grid; grid-template-columns:auto auto; gap:6px 18px; justify-content:center;
+    color:#F4EFE4; font-size:15px; text-align:left; margin-bottom:12px;}
+  #title .keys b { color:#F5CD2F; }
+  #playBtn {
+    font-size:20px; font-weight:bold; letter-spacing:.06em; cursor:pointer;
+    color:#231303; background:linear-gradient(180deg,#FFDE59,#F5A623);
+    border:none; border-radius:12px; padding:13px 46px; margin-top:6px;
+    box-shadow: 0 5px 0 #a86e00, 0 10px 24px rgba(0,0,0,.45); 
+  }
+  #playBtn:hover { filter:brightness(1.06); }
+  #playBtn:active { transform:translateY(3px); box-shadow:0 2px 0 #a86e00; }
+  #title .foot { margin-top:16px; color:rgba(255,240,210,.55); font-size:12.5px; max-width:520px;}
+
+  /* ---------- HUD ---------- */
+  #hud { position:fixed; inset:0; z-index:10; pointer-events:none; opacity:0; transition:opacity .5s; }
+  #hud.on { opacity:1; }
+  #studs { position:absolute; top:18px; right:26px; display:flex; align-items:center; gap:10px; }
+  #studs .pip { width:26px; height:26px; border-radius:50%;
+    background:radial-gradient(circle at 32% 30%, #ffe98a, #F5CD2F 58%, #c99b12);
+    box-shadow: 0 0 0 2px rgba(60,35,0,.65) inset, 0 3px 8px rgba(0,0,0,.4); }
+  #studs .n { font-size:30px; font-weight:bold; color:#fff;
+    text-shadow:0 3px 0 rgba(90,55,0,.85), 0 0 14px rgba(255,200,60,.35); min-width:70px;}
+  #objective { position:absolute; top:20px; left:50%; transform:translateX(-50%);
+    font-weight:bold; font-size:16px; color:#FFF3D6;
+    background:rgba(30,18,8,.62); border:1.5px solid rgba(255,190,80,.4);
+    padding:8px 20px; border-radius:999px; backdrop-filter:blur(4px);}
+  #msg { position:absolute; bottom:17%; left:50%; transform:translateX(-50%);
+    max-width:min(720px, 86vw); text-align:center; font-size:19px; font-weight:bold;
+    color:#FFF7E2; text-shadow:0 2px 0 rgba(40,20,0,.8), 0 0 18px rgba(0,0,0,.5);
+    background:rgba(25,14,6,.55); border-radius:12px; padding:10px 22px;
+    border:1.5px solid rgba(255,200,90,.28); opacity:0; transition:opacity .25s;}
+  #msg.show { opacity:1; }
+  #interact { position:absolute; bottom:24%; left:50%; transform:translateX(-50%);
+    font-weight:bold; color:#F5CD2F; font-size:16px; opacity:0; transition:opacity .2s;
+    text-shadow:0 2px 4px rgba(0,0,0,.8);}
+  #interact.show { opacity:1; }
+  #crosshair { position:absolute; left:50%; top:50%; width:6px; height:6px; margin:-3px;
+    border-radius:50%; background:rgba(255,245,220,.9);
+    box-shadow:0 0 0 2px rgba(40,20,0,.55), 0 0 10px rgba(255,220,120,.8);}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="vignette"></div>
+
+<div id="hud">
+  <div id="studs"><div class="pip"></div><div class="n">0</div></div>
+  <div id="objective">Explore the frontier</div>
+  <div id="crosshair"></div>
+  <div id="interact">[ E ] Talk</div>
+  <div id="msg"></div>
+</div>
+
+<div id="title">
+  <h1>BRICK&nbsp;FRONTIER</h1>
+  <h2>A LEGO-style adventure</h2>
+  <div class="card">
+    <div class="keys">
+      <span><b>Mouse</b></span><span>Look around</span>
+      <span><b>W A S D</b></span><span>Move &nbsp;·&nbsp; <b>Shift</b> sprint &nbsp;·&nbsp; <b>Space</b> jump</span>
+      <span><b>E</b></span><span>Interact / talk to the locals</span>
+      <span><b>M</b></span><span>Mute sound</span>
+      <span><b>T</b></span><span>Toggle golden hour / starlight</span>
+      <span><b>H</b></span><span>Hint — what should I do next?</span>
+    </div>
+    <button id="playBtn">▶&nbsp;&nbsp;PLAY</button>
+  </div>
+  <div class="foot">An original brick-built homage — every brick, stud and sunset procedural. Headphones recommended.</div>
+</div>
+
+<script>
+// Startup watchdog: makes silent failures visible on the title card.
+(function () {
+  function diag(msg) {
+    var foot = document.querySelector('#title .foot');
+    if (foot) { foot.style.color = '#ff9d5c'; foot.textContent = msg; }
+  }
+  window.addEventListener('error', function (e) {
+    if (window.BRICK_READY) return;
+    var m = e.message;
+    if (!m && e.target && (e.target.src || e.target.href)) m = 'Failed to load ' + (e.target.src || e.target.href);
+    diag('⚠ ' + String(m || 'unknown error').slice(0, 160));
+  }, true);
+  window.addEventListener('unhandledrejection', function (e) {
+    if (!window.BRICK_READY) diag('⚠ ' + String((e.reason && e.reason.message) || 'startup promise rejected').slice(0, 160));
+  });
+  setTimeout(function () {
+    if (!window.BRICK_READY) diag('⚠ Startup stalled. If this tab\u2019s address starts with file://, ES modules are blocked \u2014 run `npm start` and open http://localhost:8741');
+  }, 5000);
+})();
+</script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
