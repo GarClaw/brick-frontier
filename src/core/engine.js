@@ -20,6 +20,7 @@ export function srand(seed) {
 }
 
 export async function initEngine(container, opts = {}) {
+  const containerEl = container || document.body;
   // ---------------- renderer / scene / camera ----------------
   let renderer;
   try {
@@ -58,7 +59,7 @@ export async function initEngine(container, opts = {}) {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.06;
-  container.appendChild(renderer.domElement);
+  containerEl.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
   const SKY_DAY = new THREE.Color('#7fb2e5'), SKY_DUSK = new THREE.Color('#e8a06a');
@@ -269,6 +270,13 @@ export async function initEngine(container, opts = {}) {
       hud.studPop(collectedValue);
       return true;
     },
+    // profile restore: set the wallet without pickup effects
+    addRaw(n) {
+      collectedValue = (collectedValue || 0) + (n || 0);
+      hud.studPop(collectedValue);
+    },
+    powerGotSet(n) { powerCollected = n || 0; if (n) hud.powerPop(); },
+    crystalGotSet(n) { crystalCollected = n || 0; },
     get powerGot() { return powerCollected; },
     get powerTotal() { return POWER_TOTAL.n; },
     get crystalGot() { return crystalCollected; },
@@ -656,7 +664,7 @@ export async function initEngine(container, opts = {}) {
   // ---------------- main loop ----------------
   let running = false;
   let dustTrail = 0;
-  const BUILD = '2026-08-25.a'; // bump on every behavioral change; shown in badge
+  const BUILD = '2026-08-25.b'; // bump on every behavioral change; shown in badge
 
   // --- on-screen perf badge + crash guard + local telemetry ---
   const badge = document.createElement('div');
