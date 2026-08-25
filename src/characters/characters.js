@@ -297,6 +297,7 @@ export function spawnCharacters(ctx) {
         if (q.stage === 'deliver') {
           q.stage = 'done';
           ctx.hud.objective('Trade studs for Speeder Boots at Pella\'s');
+          ctx.fireAchievement && ctx.fireAchievement('wrenchDone', 'Fixer-Upper — wrench quest complete!');
           return { text: '"My wrench! You\'re a marvel, builder. Here — vaporator money well spent."', studs: 60 };
         }
         return { text: '"She runs smoother than she has in years. Frontier feels almost tame today."', studs: 0 };

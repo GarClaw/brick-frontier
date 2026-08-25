@@ -61,6 +61,7 @@ export function initSpeeder(ctx) {
       bike.visible = false;
       ctx.hud.msg('Speeder engaged — W/S throttle, Shift afterburner, E dismount', 2600);
       ctx.audio.pluck && ctx.audio.pluck(850);
+      ctx.fireAchievement && ctx.fireAchievement('firstRide', 'First Ride!');
     },
   });
 

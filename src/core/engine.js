@@ -219,7 +219,7 @@ export async function initEngine(container, opts = {}) {
   // ---------------- studs economy ----------------
   const studGeo = new THREE.CylinderGeometry(0.16, 0.16, 0.11, 14);
   const studMats = {};
-  const STUD_VALUE = { silver: 10, gold: 50, blue: 200 };
+  const STUD_VALUE = { silver: 10, gold: 50, blue: 200, power: 15, crystal: 150 };
   function studMat(kind) {
     if (!studMats[kind]) {
       studMats[kind] = new THREE.MeshStandardMaterial({
@@ -232,6 +232,17 @@ export async function initEngine(container, opts = {}) {
   const studsGroup = new THREE.Group(); scene.add(studsGroup);
   const liveStuds = [];
   let collected = 0, collectedValue = 0;
+  let powerCollected = 0, crystalCollected = 0;
+  const POWER_TOTAL = { n: 0 }; // set by world when power studs are placed
+  const CRYSTAL_TOTAL = { n: 0 };
+  const achievements = []; // fired once, toast + log
+  function fireAchievement(id, text) {
+    if (achievements.includes(id)) return;
+    achievements.push(id);
+    hud.msg('🏆 ' + text, 4200);
+    audio.pluck(880); setTimeout(() => audio.pluck(1320), 140);
+    try { navigator.sendBeacon && location.hostname === 'localhost' && navigator.sendBeacon('/telemetry', JSON.stringify({ kind: 'ach', id })); } catch (e) {}
+  }
   const studs = {
     group: studsGroup,
     get collected() { return collected; },
@@ -242,6 +253,15 @@ export async function initEngine(container, opts = {}) {
       m.castShadow = true;
       studsGroup.add(m); liveStuds.push(m);
     },
+    // custom-mesh collectible (Collection Update): full control over geometry,
+    // material, scale — engine still handles magnet + pickup + counters.
+    spawnCustom(mesh) {
+      mesh.userData.t = Math.random() * 6.28;
+      if (!mesh.userData.kind) mesh.userData.kind = 'power';
+      studsGroup.add(mesh); liveStuds.push(mesh);
+    },
+    powerTotalSet(n) { POWER_TOTAL.n = n; },
+    crystalTotalSet(n) { CRYSTAL_TOTAL.n = n; },
     // economy: returns false (and changes nothing) if you can't afford it
     spend(cost) {
       if (collectedValue < cost) return false;
@@ -249,6 +269,10 @@ export async function initEngine(container, opts = {}) {
       hud.studPop(collectedValue);
       return true;
     },
+    get powerGot() { return powerCollected; },
+    get powerTotal() { return POWER_TOTAL.n; },
+    get crystalGot() { return crystalCollected; },
+    get crystalTotal() { return CRYSTAL_TOTAL.n; },
   };
 
   // ---------------- interactables ----------------
@@ -264,6 +288,19 @@ export async function initEngine(container, opts = {}) {
     studPop(n) {
       const el = document.querySelector('#studs .n');
       el.textContent = String(n);
+      el.animate([{ transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 240 });
+    },
+    powerPop() {
+      let el = document.getElementById('powerCount');
+      if (!el) {
+        const box = $('studs');
+        el = document.createElement('span');
+        el.id = 'powerCount';
+        el.style.cssText = 'margin-left:10px;color:#ffc93a;font-weight:700';
+        box.appendChild(el);
+      }
+      const got = studs.powerGot, tot = studs.powerTotal;
+      el.textContent = '⚡ ' + got + '/' + tot;
       el.animate([{ transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 240 });
     },
     objective(text) { $('objective').textContent = text; },
@@ -290,7 +327,7 @@ export async function initEngine(container, opts = {}) {
   function setTime(t01) {
     t01 = clamp(t01, 0, 1);
     currentTime = t01;
-    const elev = Math.sin(Math.PI * clamp(t01, 0.04, 0.96)) ; // 0..1..0
+    const elev = Math.sin(Math.PI * clamp(t01, 0.04, 0.96)); // 0..1..0
     const duskiness = 1 - Math.pow(elev, 0.7);                 // 1 near horizon
     const az = lerp(-2.1, -0.6, t01);                          // swing westward
     const dist = 130, r = lerp(0.16, 0.94, elev);
@@ -606,13 +643,20 @@ export async function initEngine(container, opts = {}) {
       'Take the speeder out to the butte ring at dusk. Trust me.',
       'Everyone out here has more than one thing to say. Talk twice.',
     ];
+    if (studs.powerGot < studs.powerTotal) {
+      return 'Power studs glint gold across the frontier — ' + (studs.powerTotal - studs.powerGot) + ' still hidden. Check rooftops.';
+    }
+    if (ctx.getTime() < 0.2 && studs.crystalGot < studs.crystalTotal) {
+      return 'Night crystals shimmer in the dunes — ' + (studs.crystalTotal - studs.crystalGot) + ' left, but they vanish at dawn (T).';
+    }
+    if (!ctx.achievements.includes('crystalAll')) tips.push('Crystals only appear at night — press T and hunt the cyan glow.');
     return tips[(hintIdx++) % tips.length];
   }
 
   // ---------------- main loop ----------------
   let running = false;
   let dustTrail = 0;
-  const BUILD = '2026-08-24.f'; // bump on every behavioral change; shown in badge
+  const BUILD = '2026-08-25.a'; // bump on every behavioral change; shown in badge
 
   // --- on-screen perf badge + crash guard + local telemetry ---
   const badge = document.createElement('div');
@@ -652,6 +696,7 @@ export async function initEngine(container, opts = {}) {
       s.rotation.y += dt * 3.4;
       const dx = pp.x - s.position.x, dy = (pp.y + 0.8) - s.position.y, dz = pp.z - s.position.z;
       const distSq = dx * dx + dy * dy + dz * dz;
+      if (!s.visible) continue; // hidden (e.g. day crystals) — no magnet, no pickup
       if (distSq < 5.3) {
         const d = Math.sqrt(distSq) || 1, pull = dt * (10 - d * 1.6);
         s.position.x += dx / d * pull * 6; s.position.y += dy / d * pull * 6; s.position.z += dz / d * pull * 6;
@@ -662,6 +707,13 @@ export async function initEngine(container, opts = {}) {
         collected++;
         const v = STUD_VALUE[s.userData.kind];
         collectedValue += v;
+        if (s.userData.kind === 'power') {
+          powerCollected++;
+          hud.powerPop();
+          fireAchievement('power1', 'First power stud!');
+          if (POWER_TOTAL.n && powerCollected >= POWER_TOTAL.n) fireAchievement('powerAll', 'All ' + POWER_TOTAL.n + ' power studs — Master Collector!');
+        }
+        if (s.userData.kind === 'crystal') crystalCollected++;
         if (ctx.fx) ctx.fx.sparkle(s.position);
         audio.pluck(v >= 200 ? 1560 : v >= 50 ? 1320 : 1100);
         hud.studPop(collectedValue);
@@ -720,6 +772,9 @@ export async function initEngine(container, opts = {}) {
     onFrame(fn) { frameFns.push(fn); },
     onTime(fn) { timeListeners.push(fn); },
     setTime,
+    getTime() { return currentTime; },
+    fireAchievement,
+    get achievements() { return achievements; },
     shake(intensity = 0.5, duration = 0.35) {
       // trauma-based: intensity 0..1, quadratic falloff, rotation-only offsets
       const add = clamp(intensity, 0, 1);
