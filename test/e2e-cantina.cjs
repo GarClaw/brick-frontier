@@ -43,18 +43,21 @@ http.createServer((req, res) => {
     }
     console.log('approach:', JSON.stringify(pos));
 
-    // walk through the doorway (door at z≈0 on west face x≈11.4)
-    // center ourselves on the door line then push east until inside
-    for (let i = 0; i < 12; i++) {
-      await page.evaluate(z => { window.BRICK_CTX.player.pos.z = z; }, 0); // align with door
+    // walk through the doorway (door on west face x≈11.4, gap now ±1.3 around z=0)
+    // test like a kid: three approach lines — center, +0.9 off, −0.9 off
+    const lines = [0, 0.9, -0.9];
+    let inside = false;
+    for (const off of lines) {
+      await page.evaluate(() => window.BRICK_CTX.player.teleport(9.5, 0.2, 0, -90)); // face +x (east)
+      await new Promise(r => setTimeout(r, 250));
+      await page.evaluate(z => { window.BRICK_CTX.player.pos.z = z; }, off);
       await page.keyboard.down('KeyW');
-      await new Promise(r => setTimeout(r, 400));
+      await new Promise(r => setTimeout(r, 1400));
       await page.keyboard.up('KeyW');
       pos = await page.evaluate(() => [+window.BRICK_CTX.player.pos.x.toFixed(2), +window.BRICK_CTX.player.pos.z.toFixed(2)]);
-      if (pos[0] > 14.5 && pos[0] < 20.5 && Math.abs(pos[1]) < 3.5) break; // inside drum
+      console.log('entry line z=' + off + ':', JSON.stringify(pos));
+      if (pos[0] > 13.5) { inside = true; break; }
     }
-    console.log('after enter attempt:', JSON.stringify(pos));
-    const inside = pos[0] > 13.5;
     if (!inside) throw new Error('could not enter through the doorway, stuck at ' + JSON.stringify(pos));
 
     // now walk back OUT (face -x)

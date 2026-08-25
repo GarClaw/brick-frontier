@@ -246,15 +246,19 @@ function cantina(scene) {
   // the plaza-facing (west) side — the old single undersized box created a
   // hidden walkable ring that trapped players between visuals and collision.
   const T = 2.4; // wall thickness used for collision boxes
+  const GAP = 1.3; // half-width of the doorway — generous for kids + speeder dismounts
   col(cx + (R - T / 2), cz, T, R * 2, H);                       // east wall
   col(cx, cz - (R - T / 2), R * 2 - T, T, H);                   // north wall
   col(cx, cz + (R - T / 2), R * 2 - T, T, H);                   // south wall
-  const segD = R - 0.95; // west wall segments flanking the door gap
-  col(cx - (R - T / 2), cz - (0.95 + segD / 2), T, segD, H);    // west, south of door
-  col(cx - (R - T / 2), cz + (0.95 + segD / 2), T, segD, H);    // west, north of door
-  // carve illusion: door frame + dark inset on the plaza-facing side
-  brick('cdf', M.door, cx - R - 0.05, 0, cz, 0.3, 2.35, 1.7);
-  brick('cdfT', MAT.tan, cx - R - 0.02, 2.35, cz, 0.36, H - 2.35, 1.8);
+  const segD = R - GAP; // west wall segments flanking the door gap
+  col(cx - (R - T / 2), cz - (GAP + segD / 2), T, segD, H);     // west, south of door
+  col(cx - (R - T / 2), cz + (GAP + segD / 2), T, segD, H);     // west, north of door
+  // door swung OPEN against the west wall (hinged at the south jamb) — reads
+  // as "come in" instead of a shut panel kids try to walk through
+  inst('cdf', M.door, cx - R - 0.75, 1.175, cz - (GAP + 0.55), 0.32, 2.35, 1.55, 1.15);
+  brick('cdfT', MAT.tan, cx - R - 0.02, 2.45, cz, 0.36, H - 2.45, GAP * 2 + 0.3);
+  // warm glow spilling from the open door marks the entrance
+  inst('cdglow', G.disc, M.lamp, cx - R + 0.15, 1.6, cz, 1.9, 0.12, 2.4);
   inst('cdl', G.disc, M.lamp, cx - R - 0.12, 2.62, cz, 0.42, 1.2, 0.42);
   // dome roof (scaled) + finial
   inst('cdo', G.dome, M.orange, cx, H, cz, R * 1.06, R * 0.72, R * 1.06);

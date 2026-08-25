@@ -1,138 +1,108 @@
-// BRICK FRONTIER — player profiles, save/resume, leaderboard.
-// Storage: localStorage keyed per profile name. Same-computer separation for
-// multiple kids; cross-device sync would need a backend (out of scope).
-const K = {
-  profiles: 'bf.profiles',     // JSON array of names
-  save: n => 'bf.save.' + n,   // per-profile game state
-  board: 'bf.board',           // leaderboard entries
-};
-
-export function loadProfiles() {
-  try { return JSON.parse(localStorage.getItem(K.profiles)) || []; } catch { return []; }
-}
-function saveProfiles(list) {
-  localStorage.setItem(K.profiles, JSON.stringify(list));
-}
-
-export function getSave(name) {
-  try { return JSON.parse(localStorage.getItem(K.save(name))); } catch { return null; }
-}
-export function putSave(name, data) {
-  localStorage.setItem(K.save(name), JSON.stringify(data));
-}
-
-export function getBoard() {
-  try { return JSON.parse(localStorage.getItem(K.board)) || []; } catch { return []; }
-}
-export function pushBoard(name, entry) {
-  const b = getBoard();
-  b.push({ name, ...entry, t: Date.now() });
-  b.sort((a, b2) => b2.score - a.score);
-  localStorage.setItem(K.board, JSON.stringify(b.slice(0, 20)));
-}
-
-// ---------------- UI ----------------
-const css = `
-#bfAuth{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(10,6,2,.82);font-family:Trebuchet MS,sans-serif}
-.bfCard{background:#2a1a0c;border:3px solid #ffd27a;border-radius:14px;padding:26px 30px;color:#ffe9c4;max-width:430px;width:92%}
-.bfCard h2{margin:0 0 6px;font-size:22px;color:#ffd27a}
-.bfCard p{margin:4px 0 14px;font-size:13px;opacity:.85}
-.bfRow{display:flex;gap:8px;margin:8px 0}
-.bfBtn{flex:1;padding:9px;border-radius:8px;border:1px solid #ffd27a;background:#4a3010;color:#ffe9c4;font-weight:bold;cursor:pointer;font-size:15px}
-.bfBtn:hover{background:#6a4518}
-.bfBtn.primary{background:#ffd27a;color:#3a2408}
-.bfInput{width:100%;box-sizing:border-box;padding:9px;border-radius:8px;border:1px solid #b08a50;background:#1d1108;color:#fff;font-size:16px}
-.bfList{display:flex;flex-direction:column;gap:6px;margin-bottom:12px;max-height:200px;overflow:auto}
-.bfP{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:8px;background:#3a2510;cursor:pointer;border:1px solid transparent}
-.bfP:hover{border-color:#ffd27a}
-.bfDel{background:none;border:none;color:#c98;font-size:15px;cursor:pointer;padding:2px 6px}
-.bfTable{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
-.bfTable td,.bfTable th{padding:3px 6px;text-align:left;border-bottom:1px solid #5a3a18}
-.bfTable td:nth-child(2),.bfTable th:nth-child(2){text-align:right}
-`;
-
-export function showAuth({ hasSaves }) {
+// BRICK FRONTIER — profile gate, save/resume, leaderboard.
+// Adds a sign-in/resume screen on top of the game without touching main.js bootstrap.
+export function showAuth(opts = {}) {
   return new Promise(resolve => {
-    const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+    const existing = localStorage.getItem('bf.profiles');
+    const list = existing ? JSON.parse(existing) : [];
+    let name = '', save = null;
+
+    // inject UI once
     const root = document.createElement('div');
     root.id = 'bfAuth';
-
-    function renderPick() {
-      const profiles = loadProfiles();
-      root.innerHTML = `<div class="bfCard">
-        <h2>🧱 Who's playing?</h2>
-        <p>Pick your builder — your studs, quests and trophies are saved.</p>
-        <div class="bfList">${profiles.map(p => {
-          const s = getSave(p);
-          const meta = s ? `⚡${s.powerGot || 0}/25 · ${s.studValue || 0} studs` : 'new';
-          return `<div class="bfP" data-name="${p}"><span><b>${p}</b> &nbsp;<small style="opacity:.7">${meta}</small></span><button class="bfDel" title="delete" data-del="${p}">✕</button></div>`;
-        }).join('')}</div>
-        <div class="bfRow"><input class="bfInput" id="bfNew" placeholder="New builder's name…" maxlength="16"></div>
-        <div class="bfRow"><button class="bfBtn primary" id="bfGo">Start adventure →</button></div>
-        <div class="bfRow"><button class="bfBtn" id="bfBoard">🏆 Leaderboard</button></div>
+    Object.assign(root.style, {
+      position: 'fixed', inset: '0', zIndex: '60',
+      display: 'flex', alignItems: 'center', justifyContent: 'center',
+      background: 'rgba(10,6,2,.88)', fontFamily: 'Trebuchet MS, sans-serif',
+      color: '#f5e6d0', padding: '16px',
+    });
+    root.innerHTML = `
+      <div style="background:#1e1410;border:2px solid #6b4c35;border-radius:12px;padding:20px 22px;max-width:360px;width:100%;box-shadow:0 12px 40px rgba(0,0,0,.7);">
+        <div style="font-size:22px;font-weight:bold;color:#ffd9a0;margin-bottom:4px;">Brick Frontier</div>
+        <div style="font-size:12px;color:#c4a882;margin-bottom:14px;">Who's playing?</div>
+        <div id="bfChips" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;"></div>
+        <div style="display:flex;gap:8px;">
+          <input id="bfNew" type="text" placeholder="New player name…" maxlength="16"
+            style="flex:1;background:#0c0a07;border:1px solid #6b4c35;border-radius:6px;padding:8px 10px;color:#f5e6d0;font:14px Trebuchet MS,sans-serif;outline:none;" />
+          <button id="bfGo" style="background:#d4782a;color:#1e1410;border:none;border-radius:6px;padding:8px 14px;font:bold 14px Trebuchet MS,sans-serif;cursor:pointer;">Start</button>
+        </div>
+        <div style="margin-top:10px;font-size:11px;color:#8a7260;">Saves live in this browser only · High score ranks by frontier score</div>
       </div>`;
-      root.querySelectorAll('.bfP').forEach(el => el.addEventListener('click', e => {
-        if (e.target.dataset.del) return;
-        finish(el.dataset.name);
-      }));
-      root.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () => {
-        const n = b.dataset.del;
-        if (!confirm('Delete ' + n + "'s save? This can't be undone.")) return;
-        saveProfiles(loadProfiles().filter(x => x !== n));
-        localStorage.removeItem(K.save(n));
-        renderPick();
-      }));
-      root.querySelector('#bfBoard').addEventListener('click', renderBoard);
-      root.querySelector('#bfGo').addEventListener('click', () => {
-        const n = (root.querySelector('#bfNew').value || '').trim();
-        if (!n) return;
-        finish(n);
-      });
-    }
-
-    function renderBoard() {
-      const rows = getBoard().map((e, i) =>
-        `<tr><td>${i + 1}. <b>${e.name}</b></td><td>${e.score}</td><td>⚡${e.powerGot}/${e.powerTotal}</td></tr>`).join('');
-      root.innerHTML = `<div class="bfCard"><h2>🏆 Frontier Leaderboard</h2>
-        ${rows ? `<table class="bfTable"><tr><th>Builder</th><th>Score</th><th>Studs</th></tr>${rows}</table>`
-               : '<p>No entries yet — go collect!</p>'}
-        <div class="bfRow" style="margin-top:14px"><button class="bfBtn primary" id="bfBack">← Back</button></div></div>`;
-      root.querySelector('#bfBack').addEventListener('click', renderPick);
-    }
-
-    function finish(name) {
-      let list = loadProfiles();
-      if (!list.includes(name)) { list.push(name); saveProfiles(list); }
-      root.remove(); st.remove();
-      resolve(name);
-    }
-
-    root.appendChild((() => { const d = document.createElement('div'); return d; })());
     document.body.appendChild(root);
-    renderPick();
+
+    const chips = root.querySelector('#bfChips');
+    const input = root.querySelector('#bfNew');
+    const btn = root.querySelector('#bfGo');
+
+    function renderChips() {
+      chips.innerHTML = '';
+      for (const p of list) {
+        const s = getSave(p);
+        const score = s ? frontierScore(s) : 0;
+        const power = s ? (s.powerGot || 0) : 0;
+        const total = window.BRICK_STUD_TOTAL || 25;
+        const el = document.createElement('div');
+        el.setAttribute('data-name', p);
+        el.style.cssText = 'display:inline-flex;align-items:center;gap:6px;background:#0c0a07;border:1px solid #6b4c35;border-radius:20px;padding:5px 10px;font:12px Trebuchet MS,sans-serif;cursor:pointer;';
+        el.innerHTML = `<span style="color:#ffd9a0;">${escapeHtml(p)}</span>
+          <span style="color:#c4a882;">⚡${power}/${total} · ${score} pts</span>
+          <span data-x style="color:#a06040;cursor:pointer;margin-left:2px;">✕</span>`;
+        el.addEventListener('click', e => {
+          if (e.target.getAttribute('data-x')) {
+            e.stopPropagation();
+            if (!confirm('Delete save for ' + p + '?')) return;
+            const i = list.indexOf(p); if (i >= 0) list.splice(i, 1);
+            localStorage.setItem('bf.profiles', JSON.stringify(list));
+            localStorage.removeItem('bf.save.' + p);
+            localStorage.removeItem('bf.board');
+            renderChips(); return;
+          }
+          localStorage.setItem('bf.last', p);
+          root.remove();
+          resolve({ name: p, save: getSave(p) });
+        });
+        chips.appendChild(el);
+      }
+    }
+
+    function start() {
+      name = input.value.trim();
+      if (!name) return;
+      if (!list.includes(name)) { list.push(name); localStorage.setItem('bf.profiles', JSON.stringify(list)); }
+      localStorage.setItem('bf.last', name);
+      root.remove();
+      resolve({ name, save: getSave(name) });
+    }
+
+    btn.addEventListener('click', start);
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') start(); });
+    renderChips();
+
+    // if player recently played, auto-pick
+    const last = localStorage.getItem('bf.last');
+    if (last && list.includes(last) && !opts.forceNew) {
+      input.value = last;
+    }
   });
 }
 
-// ---- snapshot / restore ----
-export function snapshot(ctx, name) {
+export function getSave(name) {
+  try { return JSON.parse(localStorage.getItem('bf.save.' + name) || 'null'); } catch { return null; }
+}
+export function putSave(name, data) {
+  localStorage.setItem('bf.save.' + name, JSON.stringify(data));
+}
+
+export function snapshot(ctx) {
   return {
-    name,
     studValue: ctx.studs.value,
     powerGot: ctx.studs.powerGot,
     crystalGot: ctx.studs.crystalGot,
+    powerTotal: ctx.studs.powerTotal || 25,
+    crystalTotal: ctx.studs.crystalTotal || 8,
     quest: ctx.quest ? JSON.parse(JSON.stringify(ctx.quest)) : null,
-    boots: !!(ctx.player.speedMul && ctx.player.speedMul > 1),
-    achievements: [...(ctx.achievements || [])],
+    boots: !!ctx.player.speedMul && ctx.player.speedMul > 1,
+    time: Date.now(),
   };
-}
-
-export function frontierScoreFromSave(s) {
-  return Math.round(
-    (s.studValue || 0) * 0.5 +
-    (s.powerGot || 0) * 40 +
-    (s.crystalGot || 0) * 80 +
-    (s.quest?.stage === 'done' ? 300 : 0)
-  );
 }
 
 export function restore(ctx, data) {
@@ -143,10 +113,66 @@ export function restore(ctx, data) {
     ctx.studs.crystalGotSet(data.crystalGot || 0);
     if (ctx.quest && data.quest) Object.assign(ctx.quest, data.quest);
     if (data.boots) ctx.player.speedMul = 1.45;
-    // re-mark achievements silently (no toast spam on load)
-    if (Array.isArray(data.achievements)) for (const id of data.achievements) {
-      if (!ctx.achievements.includes(id)) ctx.achievements.push(id);
-    }
+    // re-mark achievements silently
+    if ((data.powerGot || 0) >= 1 && ctx.fireAchievement) ctx.fireAchievement('power1', '');
+    if ((data.powerGot || 0) >= (data.powerTotal || 25) && ctx.fireAchievement) ctx.fireAchievement('master', '');
     return true;
-  } catch (e) { console.warn('restore failed', e); return false; }
+  } catch { return false; }
+}
+
+export function frontierScore(s) {
+  return Math.round(
+    (s.studValue || 0) * 0.5 +
+    (s.powerGot || 0) * 40 +
+    (s.crystalGot || 0) * 80 +
+    (s.quest && s.quest.stage === 'done' ? 300 : 0) +
+    (s.boots ? 100 : 0)
+  );
+}
+
+export function loadProfiles() {
+  try { return JSON.parse(localStorage.getItem('bf.profiles') || '[]'); } catch { return []; }
+}
+
+export function pushBoard(name, entry) {
+  const raw = localStorage.getItem('bf.board') || '[]';
+  const board = JSON.parse(raw);
+  const i = board.findIndex(e => e.name === name);
+  if (i >= 0) board[i] = { name, ...entry, ts: Date.now() }; else board.push({ name, ...entry, ts: Date.now() });
+  board.sort((a, b) => b.score - a.score);
+  while (board.length > 20) board.pop();
+  localStorage.setItem('bf.board', JSON.stringify(board));
+}
+
+export function getBoard() {
+  try { return JSON.parse(localStorage.getItem('bf.board') || '[]'); } catch { return []; }
+}
+
+export function showBoard() {
+  const board = getBoard();
+  const root = document.createElement('div');
+  root.id = 'bfBoard';
+  Object.assign(root.style, {
+    position: 'fixed', inset: '0', zIndex: '60',
+    display: 'flex', alignItems: 'center', justifyContent: 'center',
+    background: 'rgba(10,6,2,.88)', fontFamily: 'Trebuchet MS,sans-serif', color: '#f5e6d0', padding: '16px',
+  });
+  const rows = board.slice(0, 20).map((e, i) =>
+    `<div style="display:flex;justify-content:space-between;padding:5px 8px;background:${i<3?'#2a1c10':'transparent'};border-radius:4px;margin:2px 0;">
+      <span>${i+1}. ${escapeHtml(e.name)}</span>
+      <span style="color:#ffd9a0;">${e.score} pts</span>
+    </div>`
+  ).join('') || '<div style="color:#8a7260;">No scores yet — go play!</div>';
+  root.innerHTML = `
+    <div style="background:#1e1410;border:2px solid #6b4c35;border-radius:12px;padding:18px 20px;max-width:340px;width:100%;max-height:80vh;overflow:auto;">
+      <div style="font-size:20px;font-weight:bold;color:#ffd9a0;margin-bottom:10px;">🏆 Frontier Leaderboard</div>
+      <div id="bfRows">${rows}</div>
+      <button id="bfClose" style="margin-top:12px;background:#d4782a;color:#1e1410;border:none;border-radius:6px;padding:7px 14px;font:bold 13px Trebuchet MS,sans-serif;cursor:pointer;">Close</button>
+    </div>`;
+  document.body.appendChild(root);
+  root.querySelector('#bfClose').addEventListener('click', () => root.remove());
+}
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
