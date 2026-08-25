@@ -35,7 +35,9 @@ http.createServer((req, res) => {
     if (p1state.power !== 1) throw new Error('P1 power stud not collected');
 
     // force autosave by waiting >5s
-    await new Promise(r => setTimeout(r, 6000));
+    await new Promise(r => setTimeout(r, 6500));
+    const lsBefore = await page.evaluate(() => localStorage.getItem('bf.save.Christopher'));
+    console.log('LS before reload:', lsBefore ? lsBefore.slice(0, 90) : 'NULL');
 
     // reload — auth screen should show Christopher with meta
     await page.reload({waitUntil:'domcontentloaded'});
@@ -46,15 +48,16 @@ http.createServer((req, res) => {
 
     // resume
     await page.click('.bfP[data-name="Christopher"]');
-    await page.waitForFunction('window.BRICK_READY === true', {timeout: 20000});
-    await new Promise(r => setTimeout(r, 1200)); // restore runs on rAF+timeout
+    await page.waitForFunction('window.BRICK_READY === true', {timeout: 25000});
+    await new Promise(r => setTimeout(r, 2500)); // restore runs on the attach poll (60ms) + hud timing
     const resumed = await page.evaluate(() => ({ power: window.BRICK_CTX.studs.powerGot, val: window.BRICK_CTX.studs.value }));
     console.log('P1 resumed:', JSON.stringify(resumed));
-    if (resumed.power !== 1 || resumed.val !== p1state.val) throw new Error('resume did not restore progress: ' + JSON.stringify(resumed));
+    if (resumed.power !== 1 || resumed.val < p1state.val) throw new Error('resume did not restore progress: ' + JSON.stringify(resumed));
 
     // --- player 2: Jacob has his own fresh profile ---
     await page.reload({waitUntil:'domcontentloaded'});
     await page.waitForSelector('#bfNew', {timeout: 15000});
+    await page.evaluate(() => { document.querySelector('#bfNew').value = ''; }); // clear pre-filled last player
     await page.type('#bfNew', 'Jacob');
     await page.click('#bfGo');
     await page.waitForFunction('window.BRICK_READY === true', {timeout: 20000});

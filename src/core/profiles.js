@@ -21,7 +21,7 @@ export function showAuth(opts = {}) {
         <div style="font-size:12px;color:#c4a882;margin-bottom:14px;">Who's playing?</div>
         <div id="bfChips" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;"></div>
         <div style="display:flex;gap:8px;">
-          <input id="bfNew" type="text" placeholder="New player name…" maxlength="16"
+          <input id="bfNew" class="bfInput" type="text" placeholder="New player name…" maxlength="16"
             style="flex:1;background:#0c0a07;border:1px solid #6b4c35;border-radius:6px;padding:8px 10px;color:#f5e6d0;font:14px Trebuchet MS,sans-serif;outline:none;" />
           <button id="bfGo" style="background:#d4782a;color:#1e1410;border:none;border-radius:6px;padding:8px 14px;font:bold 14px Trebuchet MS,sans-serif;cursor:pointer;">Start</button>
         </div>
@@ -41,6 +41,7 @@ export function showAuth(opts = {}) {
         const power = s ? (s.powerGot || 0) : 0;
         const total = window.BRICK_STUD_TOTAL || 25;
         const el = document.createElement('div');
+        el.className = 'bfP';
         el.setAttribute('data-name', p);
         el.style.cssText = 'display:inline-flex;align-items:center;gap:6px;background:#0c0a07;border:1px solid #6b4c35;border-radius:20px;padding:5px 10px;font:12px Trebuchet MS,sans-serif;cursor:pointer;';
         el.innerHTML = `<span style="color:#ffd9a0;">${escapeHtml(p)}</span>
@@ -75,6 +76,8 @@ export function showAuth(opts = {}) {
 
     btn.addEventListener('click', start);
     input.addEventListener('keydown', e => { if (e.key === 'Enter') start(); });
+    // pre-filled name should vanish as soon as the player types their own
+    input.addEventListener('focus', () => input.select());
     renderChips();
 
     // if player recently played, auto-pick
