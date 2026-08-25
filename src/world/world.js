@@ -242,7 +242,16 @@ function cantina(scene) {
   // cylindrical drum wall with doorway gap
   const R = 4.6, H = 2.9;
   inst('cd', G.cyl, MAT.tan, cx, H / 2, cz, R * 2, H, R * 2);
-  col(cx, cz, R * 1.75, R * 1.75, H); // slightly forgiving so doorway reads walkable at front
+  // colliders follow the VISUAL wall (R=4.6) and leave a real 1.9m doorway on
+  // the plaza-facing (west) side — the old single undersized box created a
+  // hidden walkable ring that trapped players between visuals and collision.
+  const T = 2.4; // wall thickness used for collision boxes
+  col(cx + (R - T / 2), cz, T, R * 2, H);                       // east wall
+  col(cx, cz - (R - T / 2), R * 2 - T, T, H);                   // north wall
+  col(cx, cz + (R - T / 2), R * 2 - T, T, H);                   // south wall
+  const segD = R - 0.95; // west wall segments flanking the door gap
+  col(cx - (R - T / 2), cz - (0.95 + segD / 2), T, segD, H);    // west, south of door
+  col(cx - (R - T / 2), cz + (0.95 + segD / 2), T, segD, H);    // west, north of door
   // carve illusion: door frame + dark inset on the plaza-facing side
   brick('cdf', M.door, cx - R - 0.05, 0, cz, 0.3, 2.35, 1.7);
   brick('cdfT', MAT.tan, cx - R - 0.02, 2.35, cz, 0.36, H - 2.35, 1.8);
