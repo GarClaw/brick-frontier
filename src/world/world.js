@@ -36,7 +36,11 @@ function brick(key, mat, x, y, z, w, h, d, ry = 0) {
 }
 function flushBatches(scene) {
   for (const b of batches.values()) {
+    // guarantee culling bounds exist — InstancedMesh.computeBoundingSphere
+    // assumes geometry.boundingSphere is already populated
+    if (b.geo && typeof b.geo.computeBoundingSphere === 'function' && !b.geo.boundingSphere) b.geo.computeBoundingSphere();
     const im = new THREE.InstancedMesh(b.geo, b.mat, b.list.length);
+    if (!im.geometry.boundingSphere) im.geometry.computeBoundingSphere();
     for (let i = 0; i < b.list.length; i++) im.setMatrixAt(i, b.list[i]);
     im.instanceMatrix.needsUpdate = true;
     im.castShadow = true; im.receiveShadow = true;
@@ -255,8 +259,8 @@ function cantina(scene) {
   col(cx - (R - T / 2), cz + (GAP + segD / 2), T, segD, H);     // west, north of door
   // door swung OPEN against the west wall (hinged at the south jamb) — reads
   // as "come in" instead of a shut panel kids try to walk through
-  inst('cdf', M.door, cx - R - 0.75, 1.175, cz - (GAP + 0.55), 0.32, 2.35, 1.55, 1.15);
-  brick('cdfT', MAT.tan, cx - R - 0.02, 2.45, cz, 0.36, H - 2.45, GAP * 2 + 0.3);
+  brick('cdf', M.door, cx - R - 0.75, 0, cz - (GAP + 0.55), 0.32, 2.35, 1.55, 1.15);
+  brick('cdfT', M.darkTan, cx - R - 0.02, 2.45, cz, 0.36, H - 2.45, GAP * 2 + 0.3);
   // warm glow spilling from the open door marks the entrance
   inst('cdglow', G.disc, M.lamp, cx - R + 0.15, 1.6, cz, 1.9, 0.12, 2.4);
   inst('cdl', G.disc, M.lamp, cx - R - 0.12, 2.62, cz, 0.42, 1.2, 0.42);

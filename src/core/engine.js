@@ -664,7 +664,7 @@ export async function initEngine(container, opts = {}) {
   // ---------------- main loop ----------------
   let running = false;
   let dustTrail = 0;
-  const BUILD = '2026-08-25.b'; // bump on every behavioral change; shown in badge
+  const BUILD = '2026-08-25.c'; // bump on every behavioral change; shown in badge
 
   // --- on-screen perf badge + crash guard + local telemetry ---
   const badge = document.createElement('div');
@@ -673,6 +673,7 @@ export async function initEngine(container, opts = {}) {
   let teleAcc = 0, lastFrameAt = performance.now();
   function loopCrash(msg) {
     running = false;
+    console.error('BRICK_LOOP_CRASH:', msg, new Error().stack);
     const el = document.createElement('div');
     el.style.cssText = 'position:fixed;inset:auto 10% 18% 10%;z-index:60;background:#3a120a;color:#ffb09a;border:2px solid #ff7a5c;border-radius:10px;padding:14px;font:13px monospace;white-space:pre-wrap;';
     el.textContent = '⚠ Render loop stopped: ' + msg + '\n\nPress R nowhere — just reload the page. Report this text.';
@@ -734,7 +735,7 @@ export async function initEngine(container, opts = {}) {
     for (const fn of frameFns) fn(dt, t);
       composer.render();
     } catch (err) {
-      loopCrash(String(err && err.message || err));
+      loopCrash(String(err && err.message || err) + '\n' + (err && err.stack ? err.stack.split('\n').slice(0, 4).join('\n') : ''));
       return;
     }
     // watchdog: detect total render-loop death (GPU stall / webview throttle)

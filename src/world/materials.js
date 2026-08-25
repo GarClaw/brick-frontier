@@ -250,6 +250,7 @@ export function studGeometry() {
       [0.232, 0.162], [0.196, 0.180], [0.000, 0.180],
     ].map(p => new THREE.Vector2(p[0], p[1]));
     _studGeo = new THREE.LatheGeometry(P, 18);
+    _studGeo.computeBoundingSphere(); // InstancedMesh culling requires it
   }
   return _studGeo;
 }
@@ -282,7 +283,9 @@ export function brickBox(w, h, d, mat, studsTop = true) {
       const place = (i, j) => [-w / 2 + (i + 0.5) * sx, y, -d / 2 + (j + 0.5) * sz];
       if (nx * nz >= 10) {
         // one draw call for big grids (perf budget rule 4)
-        const inst = new THREE.InstancedMesh(studGeometry(), mat || MAT.gray, nx * nz);
+        const sGeo = studGeometry();
+        if (!sGeo.boundingSphere) sGeo.computeBoundingSphere();
+        const inst = new THREE.InstancedMesh(sGeo, mat || MAT.gray, nx * nz);
         let k = 0;
         for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
           _m4.makeTranslation(...place(i, j));
