@@ -473,7 +473,7 @@ export function buildWorld(ctx) {
   buttes(scene);
   trails(ctx);
   boxes(ctx);
-  if (!new URLSearchParams(location.search).has('no_lamps')) addLampLights(ctx);
+  if (!new URLSearchParams(location.search).has('no_lamps') && !window.BRICK_PERFMODE?.includes('low')) addLampLights(ctx);
   flushBatches(scene);
 
   // gentle bob for floating collectibles

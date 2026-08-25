@@ -364,7 +364,7 @@ export function spawnCharacters(ctx) {
       opts: { color: 0x7a8a96, lightColor: 0x3fa7ff },
       name: 'Scamper, patrol mouse droid',
       quote: '"Beep-chirr! (Scanning sector... all clear.)"',
-      studs: 3,
+      studs: 3, droid: true,
       patrol: [{ x: 3, z: -4 }, { x: 6, z: -2 }, { x: 5, z: 4 }, { x: 1, z: 6 }, { x: -3, z: 3 }, { x: -2, z: -1 }],
       dialog(ctx) {
         return { text: '"Beep-whirr! (Sector secure. Would you like a crumb?)"', studs: 1 };
@@ -487,8 +487,8 @@ export function spawnCharacters(ctx) {
       } else if (!cfg.droid) {
         built.head.rotation.y *= (1 - Math.min(1, dt * 2));
       }
-      // occasional wave (right arm, humanoids only)
-      if (!cfg.droid) {
+      // occasional wave (right arm, humanoids only — armless NPCs must skip)
+      if (!cfg.droid && built.armR) {
         r.waveAt -= dt;
         if (r.waveT >= 0) {
           r.waveT -= dt;

@@ -19,6 +19,16 @@ http.createServer((req, res) => {
   let p = decodeURIComponent(req.url.split('?')[0]);
   if (p === '/') p = '/index.html';
   if (p === '/favicon.ico') { res.writeHead(204); return res.end(); }
+  // local-only telemetry sink: the game posts perf samples here
+  if (p === '/telemetry' && req.method === 'POST') {
+    let body = '';
+    req.on('data', c => { body += c; if (body.length > 16384) req.destroy(); });
+    req.on('end', () => {
+      try { fs.appendFileSync(path.join(ROOT, 'telemetry.log'), body.trim() + '\n'); } catch (e) {}
+      res.writeHead(204); res.end();
+    });
+    return;
+  }
   const file = path.join(ROOT, path.normalize(p));
   if (!file.startsWith(ROOT)) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, data) => {

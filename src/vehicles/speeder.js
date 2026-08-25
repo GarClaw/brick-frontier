@@ -75,15 +75,26 @@ export function initSpeeder(ctx) {
 
     // --- controls ---
     const k = ctx.player.keys;
-    const fwd = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0);
-    const strafe = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0);
+    // Accept both main-arrow and numpad-arrow codes; the engine listener aliases
+    // Numpad4/6/2/8 → ArrowLeft/Right/Down/Up, but we check both here so the
+    // speeder steers correctly even if the aliasing layer misses on some keyboard/OS.
+    const fwd = (k.KeyW || k.ArrowUp || k['Numpad8'] ? 1 : 0) - (k.KeyS || k.ArrowDown || k['Numpad2'] ? 1 : 0);
+    let strafe = (k.KeyD || k.ArrowRight || k['Numpad6'] ? 1 : 0) - (k.KeyA || k.ArrowLeft || k['Numpad4'] ? 1 : 0);
     const sprint = k.ShiftLeft || k.ShiftRight;
     const base = 14.5; const boost = sprint ? 2.25 : 1;
 
-    // steering is mouse-driven (player.yaw); derive bank from actual turn rate
+    // steering: mouse-look always works; in dirMode A/D AND ←/→ also steer
     const prevYaw = S.lastYaw === undefined ? ctx.player.yaw : S.lastYaw;
-    const yawRate = (ctx.player.yaw - prevYaw) / Math.max(dt, 1e-4);
-    S.lastYaw = ctx.player.yaw;
+    let yaw = ctx.player.yaw;
+    if (ctx.player.dirMode && strafe) {
+      // consume the lateral key as a turn — no sideways sliding, ever.
+      // Sign matches mouse-look: decreasing yaw = turning right.
+      yaw -= strafe * dt * 2.2;
+      ctx.player.yaw = yaw;
+      strafe = 0;
+    }
+    const yawRate = (yaw - prevYaw) / Math.max(dt, 1e-4);
+    S.lastYaw = yaw;
     const turn = THREE.MathUtils.clamp(yawRate / 3, -1, 1);
 
     // velocity in bike local space

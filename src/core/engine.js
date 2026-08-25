@@ -34,7 +34,27 @@ export async function initEngine(container, opts = {}) {
   }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.shadowMap.enabled = true;
+
+  // --- GPU capability probe: software renderers get the lightweight path ---
+  let softwareGL = false;
+  try {
+    const probe = document.createElement('canvas');
+    const gl = probe.getContext('webgl2') || probe.getContext('webgl');
+    if (gl) {
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      const r = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)).toLowerCase();
+      softwareGL = /swiftshader|software|llvmpipe|basic render/.test(r);
+      window.BRICK_GLRENDERER = r;
+      console.log('[brick] GL renderer:', r);
+    }
+  } catch (e) { /* keep defaults */ }
+  const PERF = {
+    low: softwareGL || new URLSearchParams(location.search).has('lowgfx'),
+    shadows: true, bloomStrength: 0.52,
+  };
+  window.BRICK_PERFMODE = PERF.low ? 'low' : 'high';
+
+  renderer.shadowMap.enabled = !PERF.low;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.06;
@@ -50,14 +70,17 @@ export async function initEngine(container, opts = {}) {
 
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.52, 0.85, 0.83);
+  const bloom = new UnrealBloomPass(
+    new THREE.Vector2(window.innerWidth, window.innerHeight),
+    PERF.low ? 0.3 : 0.52, 0.85, 0.83);
+  if (PERF.low) bloom.enabled = false; // software GL: skip fullscreen bloom pass entirely
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
 
   // ---------------- lights ----------------
   const sun = new THREE.DirectionalLight(0xffb367, 3.1);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.castShadow = !PERF.low;
+  sun.shadow.mapSize.set(PERF.low ? 1024 : 2048, PERF.low ? 1024 : 2048);
   const SC = 30;
   Object.assign(sun.shadow.camera, { left: -SC, right: SC, top: SC, bottom: -SC, near: 5, far: 220 });
   sun.shadow.bias = -0.00035; sun.shadow.normalBias = 0.028;
@@ -98,6 +121,7 @@ export async function initEngine(container, opts = {}) {
     coyote: 0, jumpBuf: 0, dipAge: 9, dipAmp: 0,
     speedMul: 1, // upgrade hook (Speeder Boots)
     riding: false, // vehicle override (speeder owns horizontal velocity)
+    dirMode: false, // directional controls: A/D turn, W/S walk — no mouse needed
     keys: {},
     teleport(x, y, z, yawDeg) {
       this.pos.set(x, y, z); if (yawDeg !== undefined) this.yaw = yawDeg * Math.PI / 180;
@@ -112,8 +136,6 @@ export async function initEngine(container, opts = {}) {
   const SHOW_FP_BODY = !new URLSearchParams(location.search).has('no_fpbody');
   const SHOW_ARMS = SHOW_FP_BODY && !new URLSearchParams(location.search).has('no_arms');
   const SHOW_LEGS = SHOW_FP_BODY && !new URLSearchParams(location.search).has('no_legs');
-  const FP_LAYER = 2; // viewmodel layer — excluded from shadow camera
-  if (SHOW_LEGS) sun.shadow.camera.layers.disableAll();
   const bodyMat = new THREE.MeshStandardMaterial({ color: 0x2f6fb2, roughness: 0.35 });
   const legMat = new THREE.MeshStandardMaterial({ color: 0x33383d, roughness: 0.5 });
   const worldBody = new THREE.Group();
@@ -134,9 +156,10 @@ export async function initEngine(container, opts = {}) {
   worldBody.add(torso, hip, legL, legR);
   if (SHOW_LEGS) {
     worldBody.traverse(o => { o.castShadow = false; o.receiveShadow = false; });
-    // Layer 2 = "viewmodel": excluded from the sun's shadow camera (which only
-    // renders layer 0), so near-plane leg geometry can't stall the shadow pass.
-    worldBody.traverse(o => o.layers.set(2));
+    // Layer 1 = "viewmodel": main camera enables it, sun's shadow camera (layer 0
+    // only) skips it, so near-plane leg geometry never enters the shadow pass.
+    worldBody.traverse(o => o.layers.set(1));
+    camera.layers.enable(1);
     player.obj.add(worldBody); // follows yaw automatically
   }
 
@@ -152,6 +175,7 @@ export async function initEngine(container, opts = {}) {
     hand.position.z = -0.26; hand.rotation.x = Math.PI / 2; hand.rotation.z = Math.PI * 0.75;
     upper.castShadow = false; upper.receiveShadow = false;
     hand.castShadow = false; hand.receiveShadow = false;
+    pivot.traverse(o => o.layers.set(1)); // viewmodel layer — shadow-camera exempt
     pivot.add(upper, hand);
     camera.add(pivot);
     armPivots.push(pivot);
@@ -391,7 +415,14 @@ export async function initEngine(container, opts = {}) {
     if (!this.riding) { // vehicle modules own horizontal velocity when riding
       const speed = (sprint ? 8.6 : 5.2) * this.speedMul;
       const fwd = (k['KeyW'] || k['ArrowUp'] ? 1 : 0) - (k['KeyS'] || k['ArrowDown'] ? 1 : 0);
-      const strafe = (k['KeyD'] || k['ArrowRight'] ? 1 : 0) - (k['KeyA'] || k['ArrowLeft'] ? 1 : 0);
+      let strafe = (k['KeyD'] || k['ArrowRight'] ? 1 : 0) - (k['KeyA'] || k['ArrowLeft'] ? 1 : 0);
+      if (this.dirMode) {
+        // directional mode: A/D turn the player, W/S walk — always face where you move
+        if (strafe) {
+          this.yaw -= strafe * dt * 2.6;
+          strafe = 0; // consumed as turn input
+        }
+      }
       const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
       let vx = (-sin * fwd + cos * strafe), vz = (-cos * fwd - sin * strafe);
       const len = Math.hypot(vx, vz) || 1;
@@ -471,9 +502,15 @@ export async function initEngine(container, opts = {}) {
     if (bound) return;               // guard against double-binding
     bound = true;
     window.addEventListener('keydown', e => {
-      player.keys[e.code] = true;
-      if (e.code === 'Space' && !e.repeat) player.jumpBuf = JUMP_BUFFER;
-      if (e.code === 'KeyM') { audio.muted = !audio.muted; hud.msg(audio.muted ? '🔇 Sound off' : '🔊 Sound on', 1200); }
+      // Apple numpad arrows arrive as Numpad4/6/2/8 — alias them so the whole
+      // movement + steering code sees them identically to the main arrow keys.
+      const canonical = (e.code === 'Numpad4' ? 'ArrowLeft' :
+                         e.code === 'Numpad6' ? 'ArrowRight' :
+                         e.code === 'Numpad2' ? 'ArrowDown' :
+                         e.code === 'Numpad8' ? 'ArrowUp' : e.code);
+      player.keys[canonical] = player.keys[e.code] = true;
+      if (canonical === 'Space' && !e.repeat) player.jumpBuf = JUMP_BUFFER;
+      if (canonical === 'KeyM') { audio.muted = !audio.muted; hud.msg(audio.muted ? '🔇 Sound off' : '🔊 Sound on', 1200); }
       if (e.code === 'KeyT' && !e.repeat) {
         const toDay = currentTime < 0.2;
         ctx.setTime(toDay ? 0.84 : 0.04);
@@ -483,15 +520,28 @@ export async function initEngine(container, opts = {}) {
         hud.msg('💡 ' + computeHint(), 6000);
         audio.pluck && audio.pluck(980);
       }
+      if (e.code === 'KeyC' && !e.repeat) {
+        player.dirMode = !player.dirMode;
+        if (player.dirMode) player.mouseLookUsed = false;
+        hud.msg(player.dirMode ? '🎮 Directional mode — A/D turn, W/S walk' : '🖱️ Mouse-look mode', 2200);
+      }
       if (e.code === 'KeyE') { if (!player.riding) tryInteract(); }
-      if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
+      if (['Space', 'ArrowUp', 'ArrowDown', 'Numpad2', 'Numpad8'].includes(e.code)) e.preventDefault();
     });
-    window.addEventListener('keyup', e => { player.keys[e.code] = false; });
+    window.addEventListener('keyup', e => {
+      const code = (e.code === 'Numpad4' ? 'ArrowLeft' :
+                    e.code === 'Numpad6' ? 'ArrowRight' :
+                    e.code === 'Numpad2' ? 'ArrowDown' :
+                    e.code === 'Numpad8' ? 'ArrowUp' : e.code);
+      player.keys[code] = false;
+    });
 
     let dragging = false;
-    domElement.addEventListener('mousedown', () => { dragging = true; audio.ensure(); });
+    domElement.tabIndex = 0; // focusable — helps embedded webviews route keyboard
+    domElement.addEventListener('mousedown', () => { dragging = true; audio.ensure(); domElement.focus && domElement.focus(); });
     window.addEventListener('mouseup', () => { dragging = false; });
     domElement.addEventListener('click', () => {
+      domElement.focus && domElement.focus();
       // pointer lock is a bonus — embedded webviews often block it, so never depend on it
       try {
         if (!document.pointerLockElement && domElement.requestPointerLock) {
@@ -506,6 +556,7 @@ export async function initEngine(container, opts = {}) {
       if (!locked && !dragging) return;
       player.yaw -= e.movementX * 0.0023;
       player.pitch = clamp(player.pitch - e.movementY * 0.0023, -1.45, 1.45);
+      player.mouseLookUsed = true; // mouse takes priority over dirMode turning
     });
   }
 
@@ -561,15 +612,32 @@ export async function initEngine(container, opts = {}) {
   // ---------------- main loop ----------------
   let running = false;
   let dustTrail = 0;
+  const BUILD = '2026-08-24.e'; // bump on every behavioral change; shown in badge
+
+  // --- on-screen perf badge + crash guard + local telemetry ---
+  const badge = document.createElement('div');
+  badge.style.cssText = 'position:fixed;left:10px;bottom:8px;z-index:30;font:11px/1.4 monospace;color:#ffd9a0;background:rgba(20,12,6,.55);padding:3px 8px;border-radius:6px;pointer-events:none;white-space:pre;';
+  document.body.appendChild(badge);
+  let teleAcc = 0, lastFrameAt = performance.now();
+  function loopCrash(msg) {
+    running = false;
+    const el = document.createElement('div');
+    el.style.cssText = 'position:fixed;inset:auto 10% 18% 10%;z-index:60;background:#3a120a;color:#ffb09a;border:2px solid #ff7a5c;border-radius:10px;padding:14px;font:13px monospace;white-space:pre-wrap;';
+    el.textContent = '⚠ Render loop stopped: ' + msg + '\n\nPress R nowhere — just reload the page. Report this text.';
+    document.body.appendChild(el);
+    try { navigator.sendBeacon('/telemetry', JSON.stringify({ kind: 'loopcrash', msg, t: Date.now(), pos: [player.pos.x, player.pos.z], renderer: window.BRICK_GLRENDERER })); } catch (e) {}
+  }
   function frame() {
+    if (!running) return;
     const rawDt = clock.getDelta();
     const dt = Math.min(rawDt, 0.05);
     const t = clock.elapsedTime;
-    adaptResolution(rawDt);
-    ctx._fps = Math.round(perf.fps * 10) / 10;
-    window.BRICK_PERF = { fps: ctx._fps, pixelRatio: perf.ratio };
-    player.update(dt);
-    updateShadowAnchor();
+    try {
+      adaptResolution(rawDt);
+      ctx._fps = Math.round(perf.fps * 10) / 10;
+      window.BRICK_PERF = { fps: ctx._fps, pixelRatio: perf.ratio };
+      player.update(dt);
+      updateShadowAnchor();
     // tactile sprint dust — rate-limited, pooled in fx.js
     dustTrail -= dt;
     if (ctx.fx && dustTrail <= 0 && (player.keys.ShiftLeft || player.keys.ShiftRight) && (Math.abs(player.vel.x) + Math.abs(player.vel.z) > 3.2) && player.onGround) {
@@ -604,7 +672,39 @@ export async function initEngine(container, opts = {}) {
     const it = nearestInteractable();
     if (it !== currentIt) { currentIt = it; hud.showInteract(it ? it.label : null); }
     for (const fn of frameFns) fn(dt, t);
-    composer.render();
+      composer.render();
+    } catch (err) {
+      loopCrash(String(err && err.message || err));
+      return;
+    }
+    // watchdog: detect total render-loop death (GPU stall / webview throttle)
+    const now = performance.now();
+    const gap = now - lastFrameAt;
+    lastFrameAt = now;
+    if (gap > 1500 && teleAcc >= 0) {
+      // long stall: report once, keep running (don't kill the loop — it may recover)
+      if (!window.__stallReported) {
+        window.__stallReported = true;
+        try { navigator.sendBeacon('/telemetry', JSON.stringify({ kind: 'stall', gap, t: Date.now(), pos: [player.pos.x, player.pos.z], renderer: window.BRICK_GLRENDERER })); } catch (e) {}
+      }
+    }
+    // perf badge + local telemetry every ~2s
+    teleAcc += dt;
+    badge.textContent = BUILD + ' · ' + ctx._fps + ' fps · ' + (window.BRICK_PERFMODE || '?') + '\n' + String(window.BRICK_GLRENDERER || '?').slice(0, 42) + '\n' + player.pos.x.toFixed(0) + ', ' + player.pos.z.toFixed(0);
+    if (teleAcc > 2) {
+      teleAcc = 0;
+      // local-dev telemetry only — silent no-op on any hosted (https) deployment
+      if (location.protocol === 'http:' && (location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+        try {
+          fetch('/telemetry', { method: 'POST', body: JSON.stringify({
+            kind: 'sample', build: BUILD, t: Date.now(), fps: ctx._fps, mode: window.BRICK_PERFMODE,
+            renderer: window.BRICK_GLRENDERER, pos: [+player.pos.x.toFixed(1), +player.pos.z.toFixed(1)],
+            drawCalls: renderer.info.render.calls,
+            yaw: +player.yaw.toFixed(2), dirMode: !!player.dirMode, riding: !!player.riding,
+          }) }).catch(() => {});
+        } catch (e) {}
+      }
+    }
     if (running) requestAnimationFrame(frame);
   }
 

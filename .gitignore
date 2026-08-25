@@ -1,0 +1,5 @@
+node_modules/
+shots/
+telemetry.log
+*.log
+.DS_Store
