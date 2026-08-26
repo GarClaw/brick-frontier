@@ -82,7 +82,10 @@ export function initSpeeder(ctx) {
     const fwd = (k.KeyW || k.ArrowUp || k['Numpad8'] ? 1 : 0) - (k.KeyS || k.ArrowDown || k['Numpad2'] ? 1 : 0);
     let strafe = (k.KeyD || k.ArrowRight || k['Numpad6'] ? 1 : 0) - (k.KeyA || k.ArrowLeft || k['Numpad4'] ? 1 : 0);
     const sprint = k.ShiftLeft || k.ShiftRight;
-    const base = 14.5; const boost = sprint ? 2.25 : 1;
+    const ups = ctx.player.upgrades || {};
+    const base = 14.5;
+    // Boost Tank: stronger multiplier + it's what lets you outrun the wurm
+    const boost = sprint ? (ups.boostTank ? 2.75 : 2.25) : 1;
 
     // steering: mouse-look always works; in dirMode A/D AND ←/→ also steer
     const prevYaw = S.lastYaw === undefined ? ctx.player.yaw : S.lastYaw;
@@ -125,6 +128,39 @@ export function initSpeeder(ctx) {
       ctx.fx.sprintDust(bike.position.clone().setY(0.15));
     }
 
+    // Neon Trail: glowing ribbon behind the bike at speed
+    if (!S.trail) {
+      const tGeo = new THREE.CylinderGeometry(0.09, 0.09, 1, 6);
+      tGeo.computeBoundingSphere();
+      S.trail = [];
+      for (let i = 0; i < 10; i++) {
+        const tm = new THREE.Mesh(tGeo, new THREE.MeshBasicMaterial({
+          color: 0x35e0ff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false,
+        }));
+        tm.visible = false;
+        ctx.scene.add(tm);
+        S.trail.push({ m: tm, x: 0, y: 0, z: 0, life: 0 });
+      }
+    }
+    for (const p of S.trail) {
+      p.life -= dt;
+      if (p.life <= 0) { p.m.visible = false; continue; }
+      p.m.material.opacity = Math.min(0.55, p.life) * 0.8;
+      p.m.scale.y = Math.max(0.2, p.life * 3);
+    }
+    if (ups.neonTrail && moving && (!S.trailAcc || S.trailAcc <= 0)) {
+      S.trailAcc = 0.05;
+      const p = S.trail.find(q => q.life <= 0) || S.trail[0];
+      p.x = bike.position.x; p.y = 0.25; p.z = bike.position.z;
+      p.life = 0.7; p.dirX = -Math.sin(ctx.player.yaw); p.dirZ = -Math.cos(ctx.player.yaw);
+      const m = p.m;
+      m.visible = true;
+      m.position.set(p.x + p.dirX * 0.5, p.y, p.z + p.dirZ * 0.5);
+      m.rotation.x = Math.PI / 2;
+      m.rotation.z = Math.atan2(p.dirX, p.dirZ);
+    }
+    S.trailAcc = (S.trailAcc || 0) - dt;
+
     // dismount — edge-triggered E
     if (k.KeyE && !S.eWasDown) {
       S.riding = false;
@@ -139,6 +175,8 @@ export function initSpeeder(ctx) {
       ctx.camera.rotation.z = 0;
       ctx.player.vel.set(0, 0, 0);
       ctx.hud.msg('Speeder docked', 1400);
+      // hide neon trail on dismount
+      if (S.trail) for (const p of S.trail) { p.life = 0; p.m.visible = false; }
       ctx.audio.pluck && ctx.audio.pluck(620);
     }
     S.eWasDown = !!k.KeyE;

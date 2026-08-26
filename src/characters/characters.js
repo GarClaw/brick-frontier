@@ -310,18 +310,44 @@ export function spawnCharacters(ctx) {
       studs: 8,
       dialog(ctx) {
         const q = ctx.quest || {};
-        if (q.boots) return { text: '"Boots treating you well? Try sprinting up the big dune — you\'ll clear it in four strides now."', studs: 0 };
-        if ((ctx.studs.value || 0) >= 150) {
-          if (ctx.studs.spend(150)) {
-            q.boots = true;
-            ctx.player.speedMul = 1.45;
-            ctx.hud.objective('Speeder Boots equipped — Shift to feel them');
-            ctx.shake && ctx.shake(0.25, 0.3);
-            return { text: '"Speeder Boots, fresh off the old wreck\'s repulsors! One-fifty, as advertised. Go on — try a sprint."', studs: 0 };
+        const ups = ctx.upgrades || {};
+        // --- Speeder Boots (original) ---
+        if (!q.boots) {
+          if ((ctx.studs.value || 0) >= 150) {
+            if (ctx.studs.spend(150)) {
+              q.boots = true;
+              ctx.player.speedMul = 1.45;
+              ctx.hud.objective('Speeder Boots equipped — Shift to feel them');
+              ctx.shake && ctx.shake(0.25, 0.3);
+              return { text: '"Speeder Boots, fresh off the old wreck\'s repulsors! One-fifty, as advertised. Go on — try a sprint."', studs: 0 };
+            }
+            return { text: '"Huh — counter says short. Come back with the full one-fifty."', studs: 0 };
           }
-          return { text: '"Huh — counter says short. Come back with the full one-fifty."', studs: 0 };
+          return { text: '"Speeder Boots for 150 studs — repulsor-assisted, barely legal. Bring the coin and they\'re yours. The wreck field and mystery boxes pay out best."', studs: 0 };
         }
-        return { text: '"Speeder Boots for 150 studs — repulsor-assisted, barely legal. Bring the coin and they\'re yours. The wreck field and mystery boxes pay out best."', studs: 0 };
+        // --- Upgrade: Boost Tank — longer afterburner + wurm insurance ---
+        if (!ups.boostTank) {
+          if ((ctx.studs.value || 0) >= 200) {
+            if (ctx.studs.spend(200)) {
+              ups.boostTank = true;
+              if (ctx.fireAchievement) ctx.fireAchievement('boostTank', 'Boost Tank installed!');
+              return { text: '"Boost Tank\'s in — bigger afterburner, and that wurm out in the dunes will never catch you. 200 studs, well spent."', studs: 0 };
+            }
+          }
+          return { text: '"Next up: a Boost Tank for the speeder — 200 studs. Longer burn, and it outruns the dune wurm like it\'s standing still."', studs: 0 };
+        }
+        // --- Upgrade: Neon Trail ---
+        if (!ups.neonTrail) {
+          if ((ctx.studs.value || 0) >= 120) {
+            if (ctx.studs.spend(120)) {
+              ups.neonTrail = true;
+              if (ctx.fireAchievement) ctx.fireAchievement('neonTrail', 'Neon Trail unlocked!');
+              return { text: '"Neon Trail? Tasteful. Illegal in three systems. Yours for 120 — watch the glow when you open her up."', studs: 0 };
+            }
+          }
+          return { text: '"Last one I\'ve got: a Neon Trail kit, 120 studs. Pure style. The crystals won\'t collect themselves though."', studs: 0 };
+        }
+        return { text: '"That\'s the whole catalog, builder — boots, boost tank, neon trail. You\'re fully kitted. Race the wurm for fun now."', studs: 0 };
       } },
     { pos: [-2, 0, -9], yaw: 0.4, kind: 'droid',
       opts: {},

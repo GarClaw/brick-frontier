@@ -104,6 +104,7 @@ export function snapshot(ctx) {
     crystalTotal: ctx.studs.crystalTotal || 8,
     quest: ctx.quest ? JSON.parse(JSON.stringify(ctx.quest)) : null,
     boots: !!ctx.player.speedMul && ctx.player.speedMul > 1,
+    upgrades: JSON.parse(JSON.stringify(ctx.player.upgrades || {})),
     time: Date.now(),
   };
 }
@@ -116,6 +117,7 @@ export function restore(ctx, data) {
     ctx.studs.crystalGotSet(data.crystalGot || 0);
     if (ctx.quest && data.quest) Object.assign(ctx.quest, data.quest);
     if (data.boots) ctx.player.speedMul = 1.45;
+    if (data.upgrades) { if (!ctx.player.upgrades) ctx.player.upgrades = {}; Object.assign(ctx.player.upgrades, data.upgrades); }
     // re-mark achievements silently
     if ((data.powerGot || 0) >= 1 && ctx.fireAchievement) ctx.fireAchievement('power1', '');
     if ((data.powerGot || 0) >= (data.powerTotal || 25) && ctx.fireAchievement) ctx.fireAchievement('master', '');

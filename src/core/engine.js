@@ -455,6 +455,7 @@ export async function initEngine(container, opts = {}) {
   }
 
   player.update = function (dt) {
+    if (!this.upgrades) this.upgrades = {}; // speeder shop state (boostTank, neonTrail)
     const k = this.keys;
     const sprint = k['ShiftLeft'] || k['ShiftRight'];
     if (!this.riding) { // vehicle modules own horizontal velocity when riding
@@ -664,7 +665,7 @@ export async function initEngine(container, opts = {}) {
   // ---------------- main loop ----------------
   let running = false;
   let dustTrail = 0;
-  const BUILD = '2026-08-25.d'; // bump on every behavioral change; shown in badge
+  const BUILD = '2026-08-25.e'; // bump on every behavioral change; shown in badge
 
   // --- on-screen perf badge + crash guard + local telemetry ---
   const badge = document.createElement('div');
